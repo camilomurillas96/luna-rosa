@@ -5,7 +5,13 @@ export const obtenerUsuarios = () => apiFetch('/usuarios');
 export const crearUsuario = (usuario) => apiFetch('/usuarios', { method: 'POST', body: JSON.stringify(usuario) });
 export const actualizarUsuario = (id, usuario) => apiFetch(`/usuarios/${id}`, { method: 'PUT', body: JSON.stringify(usuario) });
 export const eliminarUsuario = (id) => apiFetch(`/usuarios/${id}`, { method: 'DELETE' });
-export const obtenerResumenDashboard = () => apiFetch('/dashboard');
+export const obtenerResumenDashboard = (fechaInicio, fechaFin) => {
+  const params = new URLSearchParams();
+  if (fechaInicio) params.append('fechaInicio', fechaInicio);
+  if (fechaFin) params.append('fechaFin', fechaFin);
+  const query = params.toString();
+  return apiFetch(query ? `/dashboard?${query}` : '/dashboard');
+};
 
 export const apiFetch = async (endpoint, options = {}) => {
   // Recuperar el token del almacenamiento local

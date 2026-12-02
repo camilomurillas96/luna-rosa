@@ -6,6 +6,8 @@ import com.inventory.backend.repository.VentaRepository;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 
 @Service
 public class DashboardService {
@@ -18,13 +20,37 @@ public class DashboardService {
     }
 
     public DashboardDTO obtenerResumen() {
+        return obtenerResumen(null, null);
+    }
+
+    public DashboardDTO obtenerResumen(LocalDate fechaInicio, LocalDate fechaFin) {
         Integer stockActual = productoRepository.sumarStockTotal();
         BigDecimal inversionStock = productoRepository.sumarInversionStock();
-        
-        Integer productosVendidos = ventaRepository.sumarCantidadProductosVendidos();
-        BigDecimal ingresosVentas = ventaRepository.sumarIngresosVentas();
-        BigDecimal inversionVendidos = ventaRepository.sumarCostoProductosVendidos();
-        
+
+        Integer productosVendidos;
+        BigDecimal ingresosVentas;
+        BigDecimal inversionVendidos;
+
+        if (fechaInicio == null && fechaFin == null) {
+            productosVendidos = ventaRepository.sumarCantidadProductosVendidos();
+            ingresosVentas = ventaRepository.sumarIngresosVentas();
+            inversionVendidos = ventaRepository.sumarCostoProductosVendidos();
+        } else {
+            if (fechaInicio != null && fechaFin != null && fechaInicio.isAfter(fechaFin)) {
+                throw new IllegalArgumentException("La fecha de inicio no puede ser posterior a la fecha fin");
+            }
+            LocalDateTime inicio = (fechaInicio != null)
+                    ? fechaInicio.atStartOfDay()
+                    : LocalDateTime.of(1970, 1, 1, 0, 0);
+            LocalDateTime finExclusivo = (fechaFin != null)
+                    ? fechaFin.plusDays(1).atStartOfDay()
+                    : LocalDateTime.of(2999, 12, 31, 0, 0);
+
+            productosVendidos = ventaRepository.sumarCantidadProductosVendidosPorFecha(inicio, finExclusivo);
+            ingresosVentas = ventaRepository.sumarIngresosVentasPorFecha(inicio, finExclusivo);
+            inversionVendidos = ventaRepository.sumarCostoProductosVendidosPorFecha(inicio, finExclusivo);
+        }
+
         BigDecimal inversionTotal = inversionStock.add(inversionVendidos);
         BigDecimal ganancias = ingresosVentas.subtract(inversionVendidos);
 
