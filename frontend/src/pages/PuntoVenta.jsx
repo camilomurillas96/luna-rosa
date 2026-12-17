@@ -1,15 +1,21 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { apiFetch } from '../services/api';
 import { generarComprobantePDF } from '../utils/generarPDF';
+import Pagination from '../components/Pagination';
 
 export default function PuntoVenta() {
   const [productos, setProductos] = useState([]);
   const [searchTerm, setSearchTerm] = useState('');
+  const [filtroStock, setFiltroStock] = useState('disponibles'); // 'disponibles' | 'agotados' | 'todos'
+  const [filtroCategoria, setFiltroCategoria] = useState('');
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 12;
+
   const [carrito, setCarrito] = useState([]);
   const [cliente, setCliente] = useState({ nombre: '', telefono: '' });
   const [metodoPago, setMetodoPago] = useState('Efectivo');
   const [descuento, setDescuento] = useState(0);
-  
+
   useEffect(() => {
     cargarProductos();
   }, []);
@@ -23,21 +29,82 @@ export default function PuntoVenta() {
     }
   };
 
-  const productosFiltrados = productos.filter(p => 
-    p.nombre.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (p.categoriaNombre && p.categoriaNombre.toLowerCase().includes(searchTerm.toLowerCase())) ||
-    (p.marcaNombre && p.marcaNombre.toLowerCase().includes(searchTerm.toLowerCase()))
-  );
+  const categoriasDisponibles = useMemo(() => {
+    const nombres = new Set(
+      productos
+        .map((p) => p.categoriaNombre)
+        .filter(Boolean)
+    );
+    return Array.from(nombres).sort((a, b) => a.localeCompare(b));
+  }, [productos]);
+
+  const conteosStock = useMemo(() => {
+    let disponibles = 0;
+    let agotados = 0;
+    for (const p of productos) {
+      if ((p.stock || 0) > 0) disponibles += 1;
+      else agotados += 1;
+    }
+    return { disponibles, agotados, todos: productos.length };
+  }, [productos]);
+
+  const productosFiltrados = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
+
+    return productos
+      .filter((p) => {
+        const tieneStock = (p.stock || 0) > 0;
+        if (filtroStock === 'disponibles' && !tieneStock) return false;
+        if (filtroStock === 'agotados' && tieneStock) return false;
+
+        if (filtroCategoria && p.categoriaNombre !== filtroCategoria) return false;
+
+        if (!term) return true;
+        return (
+          p.nombre.toLowerCase().includes(term) ||
+          (p.categoriaNombre && p.categoriaNombre.toLowerCase().includes(term)) ||
+          (p.marcaNombre && p.marcaNombre.toLowerCase().includes(term))
+        );
+      })
+      .sort((a, b) => {
+        // En vista "todos", mostramos primero los que tienen stock
+        const aStock = (a.stock || 0) > 0 ? 0 : 1;
+        const bStock = (b.stock || 0) > 0 ? 0 : 1;
+        if (aStock !== bStock) return aStock - bStock;
+        return a.nombre.localeCompare(b.nombre);
+      });
+  }, [productos, searchTerm, filtroStock, filtroCategoria]);
+
+  const totalPaginas = Math.max(1, Math.ceil(productosFiltrados.length / itemsPerPage));
+  const paginaSegura = Math.min(currentPage, totalPaginas);
+  const indexOfLastItem = paginaSegura * itemsPerPage;
+  const indexOfFirstItem = indexOfLastItem - itemsPerPage;
+  const productosPaginados = productosFiltrados.slice(indexOfFirstItem, indexOfLastItem);
+
+  const handleSearchChange = (value) => {
+    setSearchTerm(value);
+    setCurrentPage(1);
+  };
+
+  const handleStockFilterChange = (modo) => {
+    setFiltroStock(modo);
+    setCurrentPage(1);
+  };
+
+  const handleCategoriaChange = (cat) => {
+    setFiltroCategoria(cat);
+    setCurrentPage(1);
+  };
 
   const agregarAlCarrito = (producto) => {
-    const itemExistente = carrito.find(item => item.productoId === producto.id);
+    const itemExistente = carrito.find((item) => item.productoId === producto.id);
     if (itemExistente) {
       if (itemExistente.cantidad + 1 > producto.stock) {
         alert('No hay suficiente stock de este producto.');
         return;
       }
-      setCarrito(carrito.map(item => 
-        item.productoId === producto.id 
+      setCarrito(carrito.map((item) =>
+        item.productoId === producto.id
           ? { ...item, cantidad: item.cantidad + 1, subtotal: (item.cantidad + 1) * item.precioUnitario }
           : item
       ));
@@ -58,12 +125,12 @@ export default function PuntoVenta() {
 
   const actualizarCantidad = (productoId, nuevaCantidad) => {
     if (nuevaCantidad < 1) return;
-    const producto = productos.find(p => p.id === productoId);
-    if (nuevaCantidad > producto.stock) {
+    const producto = productos.find((p) => p.id === productoId);
+    if (producto && nuevaCantidad > producto.stock) {
       alert('La cantidad supera el stock disponible.');
       return;
     }
-    setCarrito(carrito.map(item => 
+    setCarrito(carrito.map((item) =>
       item.productoId === productoId
         ? { ...item, cantidad: nuevaCantidad, subtotal: nuevaCantidad * item.precioUnitario }
         : item
@@ -71,12 +138,14 @@ export default function PuntoVenta() {
   };
 
   const eliminarDelCarrito = (productoId) => {
-    setCarrito(carrito.filter(item => item.productoId !== productoId));
+    setCarrito(carrito.filter((item) => item.productoId !== productoId));
   };
 
+  const subtotalCarrito = carrito.reduce((sum, item) => sum + item.subtotal, 0);
+  const totalUnidadesCarrito = carrito.reduce((sum, item) => sum + item.cantidad, 0);
+
   const calcularTotal = () => {
-    const subtotal = carrito.reduce((sum, item) => sum + item.subtotal, 0);
-    return Math.max(0, subtotal - (Number(descuento) || 0));
+    return Math.max(0, subtotalCarrito - (Number(descuento) || 0));
   };
 
   const generarPDF = async () => {
@@ -110,114 +179,278 @@ export default function PuntoVenta() {
       alert('Venta registrada con éxito');
       setCarrito([]);
       setCliente({ nombre: '', telefono: '' });
-      cargarProductos(); // Refrescar stock
-    } catch (error) {
+      setDescuento(0);
+      cargarProductos();
+    } catch {
       alert('Error al procesar la venta');
     }
   };
 
+  const irAlCarrito = () => {
+    const el = document.getElementById('pos-nueva-venta');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
   return (
-    <div className="page-container" style={{ display: 'flex', gap: '20px', flexDirection: 'row', flexWrap: 'wrap' }}>
-      
-      {/* Columna Izquierda: Productos */}
-      <div style={{ flex: '1 1 500px' }}>
-        <h2>🛍️ Productos</h2>
-        <input 
-          type="text" 
-          placeholder="Buscar producto por nombre, marca o categoría..." 
-          value={searchTerm} 
-          onChange={(e) => setSearchTerm(e.target.value)}
-          style={{ width: '100%', padding: '10px', marginBottom: '15px', borderRadius: '5px', border: '1px solid #ccc' }}
-        />
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '15px' }}>
-          {productosFiltrados.map(prod => (
-            <div key={prod.id} style={{ border: '1px solid #ddd', padding: '15px', borderRadius: '8px', cursor: 'pointer', transition: '0.3s', backgroundColor: '#fff', boxShadow: '0 2px 5px rgba(0,0,0,0.05)' }} onClick={() => agregarAlCarrito(prod)} onMouseOver={(e) => e.currentTarget.style.boxShadow = '0 5px 15px rgba(0,0,0,0.1)'} onMouseOut={(e) => e.currentTarget.style.boxShadow = '0 2px 5px rgba(0,0,0,0.05)'}>
-              <h4 style={{ margin: '0 0 5px 0' }}>{prod.nombre}</h4>
-              <p style={{ margin: '0 0 5px 0', fontSize: '0.9em', color: '#666' }}>{prod.marcaNombre} - {prod.categoriaNombre}</p>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <strong style={{ color: '#ff6b81' }}>${prod.precioVenta?.toLocaleString()}</strong>
-                <span style={{ fontSize: '0.8em', backgroundColor: prod.stock > 0 ? '#d4edda' : '#f8d7da', color: prod.stock > 0 ? '#155724' : '#721c24', padding: '2px 6px', borderRadius: '4px' }}>
-                  Stock: {prod.stock}
-                </span>
-              </div>
-            </div>
-          ))}
-          {productosFiltrados.length === 0 && <p>No se encontraron productos.</p>}
-        </div>
-      </div>
-
-      {/* Columna Derecha: Carrito y Venta */}
-      <div style={{ flex: '1 1 400px', backgroundColor: '#f9f9f9', padding: '20px', borderRadius: '10px', border: '1px solid #eee', position: 'sticky', top: '20px', height: 'fit-content' }}>
-        <h2>🛒 Nueva Venta</h2>
-        
-        {/* Formulario Cliente */}
-        <div style={{ marginBottom: '15px' }}>
-          <label style={{ display: 'block', marginBottom: '5px', fontWeight: 'bold' }}>Cliente (Opcional)</label>
-          <input type="text" placeholder="Nombre completo" value={cliente.nombre} onChange={e => setCliente({...cliente, nombre: e.target.value})} style={{ width: '100%', padding: '8px', marginBottom: '10px', borderRadius: '4px', border: '1px solid #ccc' }} />
-          <input type="text" placeholder="Teléfono" value={cliente.telefono} onChange={e => setCliente({...cliente, telefono: e.target.value})} style={{ width: '100%', padding: '8px', borderRadius: '4px', border: '1px solid #ccc' }} />
-        </div>
-
-        <div style={{ marginBottom: '20px' }}>
-          <label style={{ display: 'block', marginBottom: '5px', fontWeight: 'bold' }}>Método de Pago</label>
-          <select value={metodoPago} onChange={e => setMetodoPago(e.target.value)} style={{ width: '100%', padding: '8px', borderRadius: '4px', border: '1px solid #ccc' }}>
-            <option value="Efectivo">Efectivo</option>
-            <option value="Transferencia">Transferencia</option>
-          </select>
-        </div>
-
-        {/* Lista del carrito */}
-        <div style={{ maxHeight: '300px', overflowY: 'auto', marginBottom: '20px', borderTop: '2px dashed #ccc', paddingTop: '10px' }}>
-          {carrito.length === 0 ? (
-            <p style={{ textAlign: 'center', color: '#888' }}>El carrito está vacío</p>
-          ) : (
-            carrito.map(item => (
-              <div key={item.productoId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', backgroundColor: '#fff', padding: '10px', borderRadius: '5px', border: '1px solid #ddd' }}>
-                <div style={{ flex: 1 }}>
-                  <strong>{item.productoNombre}</strong>
-                  <div style={{ fontSize: '0.9em', color: '#555' }}>${item.precioUnitario?.toLocaleString()} c/u</div>
-                </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                  <input type="number" min="1" value={item.cantidad} onChange={(e) => actualizarCantidad(item.productoId, parseInt(e.target.value) || 1)} style={{ width: '50px', padding: '5px', textAlign: 'center' }} />
-                  <strong style={{ width: '80px', textAlign: 'right' }}>${item.subtotal?.toLocaleString()}</strong>
-                  <button onClick={() => eliminarDelCarrito(item.productoId)} style={{ background: 'transparent', border: 'none', color: '#ff4757', cursor: 'pointer', fontSize: '18px' }}>🗑️</button>
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-
-        <div style={{ borderTop: '2px dashed #ccc', paddingTop: '15px', marginBottom: '20px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '16px', marginBottom: '10px' }}>
-            <span>Subtotal:</span>
-            <span>${carrito.reduce((sum, item) => sum + item.subtotal, 0).toLocaleString()}</span>
+    <div className="page-container">
+      <div className="pos-layout">
+        {/* Columna Izquierda: Productos */}
+        <div className="pos-productos">
+          <div className="pos-section-header">
+            <h2>🛍️ Productos</h2>
+            <span className="pos-count-pill">
+              Mostrando {productosFiltrados.length} de {productos.length}
+            </span>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '16px', marginBottom: '10px', color: '#ff6b81' }}>
-            <span style={{ fontWeight: 'bold' }}>Bono / Descuento ($):</span>
-            <input 
-              type="number" 
-              min="0"
-              value={descuento} 
-              onChange={e => setDescuento(e.target.value)} 
-              style={{ width: '100px', padding: '5px', borderRadius: '4px', border: '1px solid #ff6b81', textAlign: 'right' }} 
+
+          {/* Buscador y Categoría */}
+          <div className="pos-search-row">
+            <input
+              type="text"
+              placeholder="Buscar producto por nombre, marca o categoría..."
+              value={searchTerm}
+              onChange={(e) => handleSearchChange(e.target.value)}
+              className="pos-search-input"
+            />
+            <select
+              value={filtroCategoria}
+              onChange={(e) => handleCategoriaChange(e.target.value)}
+              className="pos-category-select"
+              aria-label="Filtrar por categoría"
+            >
+              <option value="">Todas las categorías</option>
+              {categoriasDisponibles.map((cat) => (
+                <option key={cat} value={cat}>{cat}</option>
+              ))}
+            </select>
+          </div>
+
+          {/* Filtro rápido de Stock */}
+          <div className="pos-stock-tabs">
+            <button
+              type="button"
+              onClick={() => handleStockFilterChange('disponibles')}
+              className={`pos-stock-tab ${filtroStock === 'disponibles' ? 'active' : ''}`}
+            >
+              ✅ Con stock ({conteosStock.disponibles})
+            </button>
+            <button
+              type="button"
+              onClick={() => handleStockFilterChange('agotados')}
+              className={`pos-stock-tab ${filtroStock === 'agotados' ? 'active-warning' : ''}`}
+            >
+              ⚠️ Agotados ({conteosStock.agotados})
+            </button>
+            <button
+              type="button"
+              onClick={() => handleStockFilterChange('todos')}
+              className={`pos-stock-tab ${filtroStock === 'todos' ? 'active' : ''}`}
+            >
+              📦 Todos ({conteosStock.todos})
+            </button>
+          </div>
+
+          {/* Grid de Productos Paginado */}
+          <div className="pos-product-grid">
+            {productosPaginados.map((prod) => {
+              const enCarrito = carrito.find((item) => item.productoId === prod.id);
+              const sinStock = (prod.stock || 0) < 1;
+
+              return (
+                <div
+                  key={prod.id}
+                  onClick={() => agregarAlCarrito(prod)}
+                  className={`pos-product-card ${sinStock ? 'out-of-stock' : ''} ${enCarrito ? 'in-cart' : ''}`}
+                >
+                  <div className="pos-card-top">
+                    <h4 className="pos-card-title">{prod.nombre}</h4>
+                    {enCarrito && (
+                      <span className="pos-in-cart-badge">
+                        🛒 {enCarrito.cantidad}
+                      </span>
+                    )}
+                  </div>
+                  <p className="pos-card-meta">
+                    {prod.marcaNombre || 'Sin marca'} · {prod.categoriaNombre || 'Sin categoría'}
+                  </p>
+                  <div className="pos-card-bottom">
+                    <strong className="pos-card-price">
+                      ${Number(prod.precioVenta || 0).toLocaleString('es-CO')}
+                    </strong>
+                    <span className={`pos-stock-badge ${sinStock ? 'empty' : 'ok'}`}>
+                      {sinStock ? 'Agotado (0)' : `Stock: ${prod.stock}`}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+            {productosFiltrados.length === 0 && (
+              <p className="pos-empty-msg">No se encontraron productos con estos filtros.</p>
+            )}
+          </div>
+
+          <Pagination
+            itemsPerPage={itemsPerPage}
+            totalItems={productosFiltrados.length}
+            paginate={setCurrentPage}
+            currentPage={paginaSegura}
+          />
+        </div>
+
+        {/* Columna Derecha: Carrito y Venta */}
+        <div id="pos-nueva-venta" className="pos-carrito">
+          <div className="pos-carrito-header">
+            <h2>🛒 Nueva Venta</h2>
+            {totalUnidadesCarrito > 0 && (
+              <span className="pos-cart-count-pill">
+                {totalUnidadesCarrito} {totalUnidadesCarrito === 1 ? 'producto' : 'productos'}
+              </span>
+            )}
+          </div>
+
+          {/* Formulario Cliente */}
+          <div style={{ marginBottom: '12px' }}>
+            <label style={{ display: 'block', marginBottom: '5px', fontWeight: 'bold', fontSize: '0.92rem' }}>
+              Cliente (Opcional)
+            </label>
+            <input
+              type="text"
+              placeholder="Nombre completo"
+              value={cliente.nombre}
+              onChange={(e) => setCliente({ ...cliente, nombre: e.target.value })}
+              className="pos-field-input"
+              style={{ marginBottom: '8px' }}
+            />
+            <input
+              type="text"
+              placeholder="Teléfono"
+              value={cliente.telefono}
+              onChange={(e) => setCliente({ ...cliente, telefono: e.target.value })}
+              className="pos-field-input"
             />
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '20px', fontWeight: 'bold' }}>
-            <span>Total a Pagar:</span>
-            <span>${calcularTotal().toLocaleString()}</span>
-          </div>
-        </div>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-          <button onClick={generarPDF} style={{ backgroundColor: '#fff', color: '#ff69b4', border: '2px solid #ff69b4', padding: '12px', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', fontSize: '16px' }}>
-            📄 Generar Comprobante PDF
-          </button>
-          <button onClick={confirmarVenta} style={{ backgroundColor: '#ff69b4', color: '#fff', border: 'none', padding: '15px', borderRadius: '6px', cursor: 'pointer', fontWeight: 'bold', fontSize: '18px' }}>
-            ✅ Finalizar Venta
-          </button>
+          <div style={{ marginBottom: '15px' }}>
+            <label style={{ display: 'block', marginBottom: '5px', fontWeight: 'bold', fontSize: '0.92rem' }}>
+              Método de Pago
+            </label>
+            <select
+              value={metodoPago}
+              onChange={(e) => setMetodoPago(e.target.value)}
+              className="pos-field-input"
+            >
+              <option value="Efectivo">Efectivo</option>
+              <option value="Transferencia">Transferencia</option>
+            </select>
+          </div>
+
+          {/* Lista del carrito */}
+          <div className="pos-cart-list">
+            {carrito.length === 0 ? (
+              <p style={{ textAlign: 'center', color: '#888', padding: '15px 0' }}>
+                El carrito está vacío. Toca un producto para agregarlo.
+              </p>
+            ) : (
+              carrito.map((item) => (
+                <div key={item.productoId} className="pos-cart-item">
+                  <div className="pos-cart-item-info">
+                    <strong>{item.productoNombre}</strong>
+                    <div style={{ fontSize: '0.85em', color: '#666' }}>
+                      ${Number(item.precioUnitario || 0).toLocaleString('es-CO')} c/u
+                    </div>
+                  </div>
+                  <div className="pos-cart-item-controls">
+                    <div className="pos-qty-box">
+                      <button
+                        type="button"
+                        onClick={() => actualizarCantidad(item.productoId, item.cantidad - 1)}
+                        className="pos-qty-btn"
+                        aria-label="Disminuir cantidad"
+                      >
+                        −
+                      </button>
+                      <input
+                        type="number"
+                        min="1"
+                        value={item.cantidad}
+                        onChange={(e) => actualizarCantidad(item.productoId, parseInt(e.target.value, 10) || 1)}
+                        className="pos-qty-input"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => actualizarCantidad(item.productoId, item.cantidad + 1)}
+                        className="pos-qty-btn"
+                        aria-label="Aumentar cantidad"
+                      >
+                        +
+                      </button>
+                    </div>
+                    <strong className="pos-cart-item-subtotal">
+                      ${Number(item.subtotal || 0).toLocaleString('es-CO')}
+                    </strong>
+                    <button
+                      type="button"
+                      onClick={() => eliminarDelCarrito(item.productoId)}
+                      className="pos-remove-btn"
+                      aria-label="Eliminar producto"
+                    >
+                      🗑️
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div style={{ borderTop: '2px dashed #f0c4d2', paddingTop: '14px', marginBottom: '16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '15px', marginBottom: '10px' }}>
+              <span>Subtotal:</span>
+              <span>${subtotalCarrito.toLocaleString('es-CO')}</span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '15px', marginBottom: '10px', color: '#e84393' }}>
+              <span style={{ fontWeight: 'bold' }}>Bono / Descuento ($):</span>
+              <input
+                type="number"
+                min="0"
+                value={descuento}
+                onChange={(e) => setDescuento(e.target.value)}
+                style={{ width: '110px', padding: '6px 8px', borderRadius: '6px', border: '1px solid #ff85a2', textAlign: 'right' }}
+              />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '20px', fontWeight: 'bold', color: '#2d3436' }}>
+              <span>Total a Pagar:</span>
+              <span style={{ color: '#e84393' }}>${calcularTotal().toLocaleString('es-CO')}</span>
+            </div>
+          </div>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            <button
+              type="button"
+              onClick={generarPDF}
+              style={{ backgroundColor: '#fff', color: '#e84393', border: '2px solid #ff85a2', padding: '11px', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold', fontSize: '15px' }}
+            >
+              📄 Generar Comprobante PDF
+            </button>
+            <button
+              type="button"
+              onClick={confirmarVenta}
+              style={{ backgroundColor: '#ff69b4', color: '#fff', border: 'none', padding: '14px', borderRadius: '8px', cursor: 'pointer', fontWeight: 'bold', fontSize: '17px', boxShadow: '0 4px 12px rgba(255, 105, 180, 0.3)' }}
+            >
+              ✅ Finalizar Venta
+            </button>
+          </div>
         </div>
       </div>
 
+      {/* Botón flotante para ir rápido al carrito en celular/tablet */}
+      {totalUnidadesCarrito > 0 && (
+        <button type="button" onClick={irAlCarrito} className="pos-floating-cart">
+          <span>🛒 Ver Venta ({totalUnidadesCarrito})</span>
+          <strong>${calcularTotal().toLocaleString('es-CO')} ↓</strong>
+        </button>
+      )}
     </div>
   );
 }
