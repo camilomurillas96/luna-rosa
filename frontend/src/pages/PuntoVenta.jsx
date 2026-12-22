@@ -562,7 +562,18 @@ export default function PuntoVenta() {
                           <button
                             type="button"
                             onClick={() => eliminarInsumoDeVenta(item.insumoId)}
-                            style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontSize: '0.85rem' }}
+                            title="Quitar insumo"
+                            style={{
+                              backgroundColor: '#ffe0e0',
+                              color: '#d63031',
+                              border: '1px solid #ffb8b8',
+                              borderRadius: '6px',
+                              cursor: 'pointer',
+                              padding: '2px 7px',
+                              fontSize: '0.82rem',
+                              fontWeight: 'bold',
+                              lineHeight: 1.2,
+                            }}
                             aria-label="Quitar insumo"
                           >
                             ✕

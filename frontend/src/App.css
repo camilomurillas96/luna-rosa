@@ -10,6 +10,16 @@ body {
   color: #333;
 }
 
+input, select, textarea {
+  color: #2d3436;
+  background-color: #ffffff;
+}
+
+select option {
+  color: #2d3436;
+  background-color: #ffffff;
+}
+
 /* Layout Principal */
 .admin-layout {
   display: flex;
@@ -657,26 +667,30 @@ body {
 
 .pos-cart-item {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
   gap: 8px;
   margin-bottom: 8px;
   background-color: #fff;
-  padding: 9px 10px;
+  padding: 10px 12px;
   border-radius: 8px;
   border: 1px solid #eee;
 }
 
 .pos-cart-item-info {
-  flex: 1;
-  min-width: 0;
+  width: 100%;
+  text-align: left;
   font-size: 0.92rem;
+  line-height: 1.3;
+  word-break: break-word;
 }
 
 .pos-cart-item-controls {
   display: flex;
+  justify-content: space-between;
   align-items: center;
   gap: 8px;
+  width: 100%;
 }
 
 .pos-qty-box {
