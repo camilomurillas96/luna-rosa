@@ -9,5 +9,6 @@ public record DashboardDTO(
         BigDecimal inversionVendidos,
         BigDecimal inversionTotal,
         BigDecimal ingresosVentas,
+        BigDecimal costoInsumos,
         BigDecimal ganancias
 ) {}

@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo } from 'react';
 import { apiFetch } from '../services/api';
+import { obtenerInsumos } from '../services/insumoService';
 import { generarComprobantePDF } from '../utils/generarPDF';
 import Pagination from '../components/Pagination';
 
@@ -16,9 +17,25 @@ export default function PuntoVenta() {
   const [metodoPago, setMetodoPago] = useState('Efectivo');
   const [descuento, setDescuento] = useState(0);
 
+  // Insumos internos (no aparecen en factura ni cotización)
+  const [insumosDisponibles, setInsumosDisponibles] = useState([]);
+  const [insumosVenta, setInsumosVenta] = useState([]);
+  const [insumoSeleccionadoId, setInsumoSeleccionadoId] = useState('');
+  const [insumoCantidad, setInsumoCantidad] = useState(1);
+
   useEffect(() => {
     cargarProductos();
+    cargarInsumos();
   }, []);
+
+  const cargarInsumos = async () => {
+    try {
+      const data = await obtenerInsumos();
+      setInsumosDisponibles(data || []);
+    } catch (error) {
+      console.error('Error al cargar insumos', error);
+    }
+  };
 
   const cargarProductos = async () => {
     try {
@@ -141,6 +158,53 @@ export default function PuntoVenta() {
     setCarrito(carrito.filter((item) => item.productoId !== productoId));
   };
 
+  const agregarInsumoAVenta = () => {
+    if (!insumoSeleccionadoId) return;
+    const insumo = insumosDisponibles.find((i) => String(i.id) === String(insumoSeleccionadoId));
+    if (!insumo) return;
+
+    const cant = parseInt(insumoCantidad, 10) || 1;
+    if (cant < 1) return;
+
+    const existente = insumosVenta.find((item) => item.insumoId === insumo.id);
+    const nuevaCantidad = existente ? existente.cantidad + cant : cant;
+
+    if (nuevaCantidad > (insumo.stock || 0)) {
+      alert(`No hay suficiente stock del insumo "${insumo.nombre}" (disponible: ${insumo.stock || 0}).`);
+      return;
+    }
+
+    const costoUnit = Number(insumo.costoUnitario) || 0;
+    if (existente) {
+      setInsumosVenta(
+        insumosVenta.map((item) =>
+          item.insumoId === insumo.id
+            ? { ...item, cantidad: nuevaCantidad, subtotal: Number((nuevaCantidad * costoUnit).toFixed(2)) }
+            : item
+        )
+      );
+    } else {
+      setInsumosVenta([
+        ...insumosVenta,
+        {
+          insumoId: insumo.id,
+          insumoNombre: insumo.nombre,
+          cantidad: nuevaCantidad,
+          costoUnitario: costoUnit,
+          subtotal: Number((nuevaCantidad * costoUnit).toFixed(2)),
+        },
+      ]);
+    }
+    setInsumoSeleccionadoId('');
+    setInsumoCantidad(1);
+  };
+
+  const eliminarInsumoDeVenta = (insumoId) => {
+    setInsumosVenta(insumosVenta.filter((item) => item.insumoId !== insumoId));
+  };
+
+  const costoTotalInsumos = insumosVenta.reduce((sum, item) => sum + (Number(item.subtotal) || 0), 0);
+
   const subtotalCarrito = carrito.reduce((sum, item) => sum + item.subtotal, 0);
   const totalUnidadesCarrito = carrito.reduce((sum, item) => sum + item.cantidad, 0);
 
@@ -168,7 +232,8 @@ export default function PuntoVenta() {
       clienteNombre: cliente.nombre,
       clienteTelefono: cliente.telefono,
       metodoPago: metodoPago,
-      detalles: carrito
+      detalles: carrito,
+      insumos: insumosVenta
     };
 
     try {
@@ -178,9 +243,11 @@ export default function PuntoVenta() {
       });
       alert('Venta registrada con éxito');
       setCarrito([]);
+      setInsumosVenta([]);
       setCliente({ nombre: '', telefono: '' });
       setDescuento(0);
       cargarProductos();
+      cargarInsumos();
     } catch {
       alert('Error al procesar la venta');
     }
@@ -401,6 +468,125 @@ export default function PuntoVenta() {
                   </div>
                 </div>
               ))
+            )}
+          </div>
+
+          {/* Insumos internos (empaque / detalles) */}
+          <div
+            style={{
+              backgroundColor: '#fff9fb',
+              border: '1px dashed #ff9eb5',
+              borderRadius: '8px',
+              padding: '12px',
+              marginBottom: '14px',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+              <strong style={{ fontSize: '0.9rem', color: '#d63074' }}>
+                🎁 Insumos usados (Uso interno)
+              </strong>
+              <span style={{ fontSize: '0.78rem', color: '#888' }}>No sale en factura</span>
+            </div>
+
+            {insumosDisponibles.length === 0 ? (
+              <p style={{ margin: 0, fontSize: '0.82rem', color: '#888' }}>
+                Aún no tienes insumos creados. Créalos en el menú <strong>Insumos</strong>.
+              </p>
+            ) : (
+              <>
+                <div style={{ display: 'flex', gap: '6px', marginBottom: '8px' }}>
+                  <select
+                    value={insumoSeleccionadoId}
+                    onChange={(e) => setInsumoSeleccionadoId(e.target.value)}
+                    className="pos-field-input"
+                    style={{ flex: 1, padding: '6px 8px', fontSize: '0.85rem' }}
+                  >
+                    <option value="">Seleccionar insumo...</option>
+                    {insumosDisponibles
+                      .filter((i) => (i.stock || 0) > 0)
+                      .map((ins) => (
+                        <option key={ins.id} value={ins.id}>
+                          {ins.nombre} (${Number(ins.costoUnitario || 0).toLocaleString('es-CO')} · Stock: {ins.stock})
+                        </option>
+                      ))}
+                  </select>
+                  <input
+                    type="number"
+                    min="1"
+                    value={insumoCantidad}
+                    onChange={(e) => setInsumoCantidad(e.target.value)}
+                    style={{ width: '58px', padding: '6px', borderRadius: '6px', border: '1px solid #ddd', textAlign: 'center' }}
+                    aria-label="Cantidad de insumo"
+                  />
+                  <button
+                    type="button"
+                    onClick={agregarInsumoAVenta}
+                    style={{
+                      backgroundColor: '#ff9eb5',
+                      color: '#fff',
+                      border: 'none',
+                      borderRadius: '6px',
+                      padding: '6px 10px',
+                      cursor: 'pointer',
+                      fontWeight: 'bold',
+                      fontSize: '0.85rem',
+                    }}
+                  >
+                    +
+                  </button>
+                </div>
+
+                {insumosVenta.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '5px' }}>
+                    {insumosVenta.map((item) => (
+                      <div
+                        key={item.insumoId}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          fontSize: '0.84rem',
+                          backgroundColor: '#fff',
+                          padding: '5px 8px',
+                          borderRadius: '6px',
+                          border: '1px solid #ffe4ec',
+                        }}
+                      >
+                        <span>
+                          {item.cantidad}x <strong>{item.insumoNombre}</strong>
+                        </span>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <span style={{ color: '#d63074', fontWeight: '600' }}>
+                            -${Number(item.subtotal || 0).toLocaleString('es-CO')}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => eliminarInsumoDeVenta(item.insumoId)}
+                            style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, fontSize: '0.85rem' }}
+                            aria-label="Quitar insumo"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                    <div
+                      style={{
+                        display: 'flex',
+                        justifyContent: 'space-between',
+                        fontSize: '0.82rem',
+                        color: '#636e72',
+                        marginTop: '4px',
+                        paddingTop: '4px',
+                        borderTop: '1px solid #ffe4ec',
+                      }}
+                    >
+                      <span>Descuento interno de ganancia:</span>
+                      <strong style={{ color: '#d63074' }}>-${costoTotalInsumos.toLocaleString('es-CO')}</strong>
+                    </div>
+                  </div>
+                )}
+              </>
             )}
           </div>
 

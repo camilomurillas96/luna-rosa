@@ -9,11 +9,13 @@ public record VentaDTO(
         LocalDateTime fecha,
         BigDecimal total,
         BigDecimal descuento,
+        BigDecimal costoInsumos,
         String clienteNombre,
         String clienteTelefono,
         String metodoPago,
         Boolean activa,
         Long usuarioId,
         String usuarioNombre,
-        List<DetalleVentaDTO> detalles
+        List<DetalleVentaDTO> detalles,
+        List<VentaInsumoDTO> insumos
 ) {}

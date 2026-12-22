@@ -264,6 +264,15 @@ export default function Dashboard() {
             </div>
           )}
 
+          {/* Costo de Insumos (Empaque interno) */}
+          <div style={{ ...styles.card, borderLeft: '5px solid #fdcb6e' }}>
+            <h3 style={styles.cardTitle}>Costo de Insumos</h3>
+            <p style={styles.cardValue}>{formatearMoneda(resumen.costoInsumos)}</p>
+            <span style={styles.cardSubtitle}>
+              {esFiltrado ? `Empaques/detalles (${etiquetaPeriodo})` : 'Empaques y detalles internos'}
+            </span>
+          </div>
+
           {/* Ganancias */}
           <div style={{ ...styles.card, borderLeft: '5px solid #ff7675', gridColumn: '1 / -1', backgroundColor: '#fff0f5' }}>
             <h3 style={styles.cardTitle}>
@@ -272,8 +281,8 @@ export default function Dashboard() {
             <p style={{ ...styles.cardValue, color: '#ff4757', fontSize: '2.5rem' }}>{formatearMoneda(resumen.ganancias)}</p>
             <span style={styles.cardSubtitle}>
               {esFiltrado
-                ? 'Ingresos menos costo de productos vendidos en el período'
-                : 'Dinero libre producto de las ventas'}
+                ? 'Ingresos menos costo de productos e insumos en el período'
+                : 'Dinero libre descontando productos e insumos'}
             </span>
           </div>
         </div>

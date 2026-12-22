@@ -22,6 +22,9 @@ public class Venta {
     @Column(nullable = false)
     private BigDecimal descuento = BigDecimal.ZERO;
 
+    @Column(name = "costo_insumos", nullable = false, precision = 10, scale = 2)
+    private BigDecimal costoInsumos = BigDecimal.ZERO;
+
     @Column(name = "cliente_nombre")
     private String clienteNombre;
     
@@ -39,9 +42,17 @@ public class Venta {
 
     @OneToMany(mappedBy = "venta", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<DetalleVenta> detalles = new ArrayList<>();
-    
+
+    @OneToMany(mappedBy = "venta", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<VentaInsumo> insumos = new ArrayList<>();
+
     public void addDetalle(DetalleVenta detalle) {
         detalles.add(detalle);
         detalle.setVenta(this);
+    }
+
+    public void addInsumo(VentaInsumo ventaInsumo) {
+        insumos.add(ventaInsumo);
+        ventaInsumo.setVenta(this);
     }
 }

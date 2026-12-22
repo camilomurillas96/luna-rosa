@@ -2,17 +2,22 @@ package com.inventory.backend.service;
 
 import com.inventory.backend.dto.DetalleVentaDTO;
 import com.inventory.backend.dto.VentaDTO;
+import com.inventory.backend.dto.VentaInsumoDTO;
 import com.inventory.backend.entity.DetalleVenta;
+import com.inventory.backend.entity.Insumo;
 import com.inventory.backend.entity.Producto;
 import com.inventory.backend.entity.Usuario;
 import com.inventory.backend.entity.Venta;
+import com.inventory.backend.entity.VentaInsumo;
 import com.inventory.backend.exception.ResourceNotFoundException;
+import com.inventory.backend.repository.InsumoRepository;
 import com.inventory.backend.repository.ProductoRepository;
 import com.inventory.backend.repository.UsuarioRepository;
 import com.inventory.backend.repository.VentaRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -22,13 +27,16 @@ public class VentaService {
 
     private final VentaRepository ventaRepository;
     private final ProductoRepository productoRepository;
+    private final InsumoRepository insumoRepository;
     private final UsuarioRepository usuarioRepository;
     private final ProductoService productoService;
 
     public VentaService(VentaRepository ventaRepository, ProductoRepository productoRepository,
-                        UsuarioRepository usuarioRepository, ProductoService productoService) {
+                        InsumoRepository insumoRepository, UsuarioRepository usuarioRepository,
+                        ProductoService productoService) {
         this.ventaRepository = ventaRepository;
         this.productoRepository = productoRepository;
+        this.insumoRepository = insumoRepository;
         this.usuarioRepository = usuarioRepository;
         this.productoService = productoService;
     }
@@ -38,7 +46,7 @@ public class VentaService {
         Venta venta = new Venta();
         venta.setFecha(LocalDateTime.now());
         venta.setTotal(dto.total());
-        venta.setDescuento(dto.descuento() != null ? dto.descuento() : java.math.BigDecimal.ZERO);
+        venta.setDescuento(dto.descuento() != null ? dto.descuento() : BigDecimal.ZERO);
         venta.setClienteNombre(dto.clienteNombre());
         venta.setClienteTelefono(dto.clienteTelefono());
         venta.setMetodoPago(dto.metodoPago());
@@ -63,6 +71,38 @@ public class VentaService {
 
             venta.addDetalle(detalle);
         }
+
+        BigDecimal totalCostoInsumos = BigDecimal.ZERO;
+        if (dto.insumos() != null && !dto.insumos().isEmpty()) {
+            for (VentaInsumoDTO viDTO : dto.insumos()) {
+                if (viDTO.cantidad() == null || viDTO.cantidad() <= 0) {
+                    continue;
+                }
+                Insumo insumo = insumoRepository.findById(viDTO.insumoId())
+                        .orElseThrow(() -> new ResourceNotFoundException("Insumo no encontrado: " + viDTO.insumoId()));
+
+                int stockActual = insumo.getStock() != null ? insumo.getStock() : 0;
+                if (stockActual < viDTO.cantidad()) {
+                    throw new IllegalArgumentException("Stock insuficiente para el insumo: " + insumo.getNombre());
+                }
+
+                insumo.setStock(stockActual - viDTO.cantidad());
+                insumoRepository.save(insumo);
+
+                BigDecimal costoUnitario = insumo.getCostoUnitario() != null ? insumo.getCostoUnitario() : BigDecimal.ZERO;
+                BigDecimal subtotal = costoUnitario.multiply(BigDecimal.valueOf(viDTO.cantidad()));
+                totalCostoInsumos = totalCostoInsumos.add(subtotal);
+
+                VentaInsumo ventaInsumo = new VentaInsumo();
+                ventaInsumo.setInsumo(insumo);
+                ventaInsumo.setCantidad(viDTO.cantidad());
+                ventaInsumo.setCostoUnitario(costoUnitario);
+                ventaInsumo.setSubtotal(subtotal);
+
+                venta.addInsumo(ventaInsumo);
+            }
+        }
+        venta.setCostoInsumos(totalCostoInsumos);
 
         Venta savedVenta = ventaRepository.save(venta);
         return mapToDTO(savedVenta);
@@ -90,6 +130,15 @@ public class VentaService {
             );
         }
 
+        if (venta.getInsumos() != null) {
+            for (VentaInsumo vi : venta.getInsumos()) {
+                Insumo insumo = vi.getInsumo();
+                int stockActual = insumo.getStock() != null ? insumo.getStock() : 0;
+                insumo.setStock(stockActual + vi.getCantidad());
+                insumoRepository.save(insumo);
+            }
+        }
+
         Venta savedVenta = ventaRepository.save(venta);
         return mapToDTO(savedVenta);
     }
@@ -112,18 +161,29 @@ public class VentaService {
                 d.getSubtotal()
         )).collect(Collectors.toList());
 
+        List<VentaInsumoDTO> insumosDTO = venta.getInsumos() == null ? List.of() : venta.getInsumos().stream().map(vi -> new VentaInsumoDTO(
+                vi.getId(),
+                vi.getInsumo().getId(),
+                vi.getInsumo().getNombre(),
+                vi.getCantidad(),
+                vi.getCostoUnitario(),
+                vi.getSubtotal()
+        )).collect(Collectors.toList());
+
         return new VentaDTO(
                 venta.getId(),
                 venta.getFecha(),
                 venta.getTotal(),
                 venta.getDescuento(),
+                venta.getCostoInsumos() != null ? venta.getCostoInsumos() : BigDecimal.ZERO,
                 venta.getClienteNombre(),
                 venta.getClienteTelefono(),
                 venta.getMetodoPago(),
                 venta.getActiva(),
                 venta.getUsuario() != null ? venta.getUsuario().getId() : null,
                 venta.getUsuario() != null ? venta.getUsuario().getUsername() : null,
-                detallesDTO
+                detallesDTO,
+                insumosDTO
         );
     }
 }

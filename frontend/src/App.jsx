@@ -7,6 +7,7 @@ import Categorias from './pages/Categorias';
 import Marcas from './pages/Marcas';
 import PuntoVenta from './pages/PuntoVenta';
 import Reportes from './pages/Reportes';
+import Insumos from './pages/Insumos';
 import Login from './pages/Login';
 import Catalogo from './pages/Catalogo';
 import logo from './assets/luna-rosa-.jpeg';
@@ -51,6 +52,9 @@ function App() {
             <NavLink to="/" className={({ isActive }) => isActive ? "nav-item active" : "nav-item"}>
               📦 Inventario
             </NavLink>
+            <NavLink to="/insumos" className={({ isActive }) => isActive ? "nav-item active" : "nav-item"}>
+              🎁 Insumos
+            </NavLink>
             <NavLink to="/ventas" className={({ isActive }) => isActive ? "nav-item active" : "nav-item"}>
               🛒 Vender
             </NavLink>
@@ -80,6 +84,7 @@ function App() {
           <Routes>
             <Route path="/dashboard" element={<Dashboard />} />
             <Route path="/" element={<Inventario />} />
+            <Route path="/insumos" element={<Insumos />} />
             <Route path="/ventas" element={<PuntoVenta />} />
             <Route path="/reportes" element={<Reportes />} />
             <Route path="/categorias" element={<Categorias />} />

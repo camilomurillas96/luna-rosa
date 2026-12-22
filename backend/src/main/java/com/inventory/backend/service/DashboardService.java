@@ -30,11 +30,13 @@ public class DashboardService {
         Integer productosVendidos;
         BigDecimal ingresosVentas;
         BigDecimal inversionVendidos;
+        BigDecimal costoInsumos;
 
         if (fechaInicio == null && fechaFin == null) {
             productosVendidos = ventaRepository.sumarCantidadProductosVendidos();
             ingresosVentas = ventaRepository.sumarIngresosVentas();
             inversionVendidos = ventaRepository.sumarCostoProductosVendidos();
+            costoInsumos = ventaRepository.sumarCostoInsumosVentas();
         } else {
             if (fechaInicio != null && fechaFin != null && fechaInicio.isAfter(fechaFin)) {
                 throw new IllegalArgumentException("La fecha de inicio no puede ser posterior a la fecha fin");
@@ -49,10 +51,11 @@ public class DashboardService {
             productosVendidos = ventaRepository.sumarCantidadProductosVendidosPorFecha(inicio, finExclusivo);
             ingresosVentas = ventaRepository.sumarIngresosVentasPorFecha(inicio, finExclusivo);
             inversionVendidos = ventaRepository.sumarCostoProductosVendidosPorFecha(inicio, finExclusivo);
+            costoInsumos = ventaRepository.sumarCostoInsumosVentasPorFecha(inicio, finExclusivo);
         }
 
         BigDecimal inversionTotal = inversionStock.add(inversionVendidos);
-        BigDecimal ganancias = ingresosVentas.subtract(inversionVendidos);
+        BigDecimal ganancias = ingresosVentas.subtract(inversionVendidos).subtract(costoInsumos);
 
         return new DashboardDTO(
                 productosVendidos,
@@ -61,6 +64,7 @@ public class DashboardService {
                 inversionVendidos,
                 inversionTotal,
                 ingresosVentas,
+                costoInsumos,
                 ganancias
         );
     }

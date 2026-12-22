@@ -27,4 +27,10 @@ public interface VentaRepository extends JpaRepository<Venta, Long> {
 
     @Query("SELECT COALESCE(SUM(d.cantidad * d.producto.precioCosto), 0) FROM DetalleVenta d JOIN d.venta v WHERE v.activa = true AND v.fecha >= :inicio AND v.fecha < :finExclusivo")
     BigDecimal sumarCostoProductosVendidosPorFecha(@Param("inicio") LocalDateTime inicio, @Param("finExclusivo") LocalDateTime finExclusivo);
+
+    @Query("SELECT COALESCE(SUM(v.costoInsumos), 0) FROM Venta v WHERE v.activa = true")
+    BigDecimal sumarCostoInsumosVentas();
+
+    @Query("SELECT COALESCE(SUM(v.costoInsumos), 0) FROM Venta v WHERE v.activa = true AND v.fecha >= :inicio AND v.fecha < :finExclusivo")
+    BigDecimal sumarCostoInsumosVentasPorFecha(@Param("inicio") LocalDateTime inicio, @Param("finExclusivo") LocalDateTime finExclusivo);
 }

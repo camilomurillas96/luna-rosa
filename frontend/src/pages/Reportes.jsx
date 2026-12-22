@@ -155,6 +155,22 @@ export default function Reportes() {
                       <li key={det.id}>{det.cantidad}x {det.productoNombre}</li>
                     ))}
                   </ul>
+                  {venta.insumos && venta.insumos.length > 0 && (
+                    <div
+                      style={{
+                        marginTop: '6px',
+                        padding: '4px 8px',
+                        backgroundColor: '#fff0f5',
+                        borderRadius: '6px',
+                        fontSize: '0.8em',
+                        color: '#d63074',
+                      }}
+                    >
+                      <strong>🎁 Insumos (interno):</strong>{' '}
+                      {venta.insumos.map((ins) => `${ins.cantidad}x ${ins.insumoNombre}`).join(', ')}{' '}
+                      (<strong>-${Number(venta.costoInsumos || 0).toLocaleString('es-CO')}</strong>)
+                    </div>
+                  )}
                 </td>
                 <td><strong style={{ color: venta.activa ? '#ff6b81' : '#999', textDecoration: !venta.activa ? 'line-through' : 'none' }}>${venta.total.toLocaleString()}</strong></td>
                 <td>
