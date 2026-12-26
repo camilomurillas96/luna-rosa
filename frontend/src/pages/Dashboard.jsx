@@ -91,8 +91,13 @@ export default function Dashboard() {
   }, [cargarResumen]);
 
   const formatearMoneda = (valor) => {
-    if (!valor) return '$0.00';
-    return new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP' }).format(valor);
+    const num = Number(valor) || 0;
+    return new Intl.NumberFormat('es-CO', {
+      style: 'currency',
+      currency: 'COP',
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+    }).format(num);
   };
 
   const obtenerEtiquetaPeriodo = () => {
@@ -112,11 +117,19 @@ export default function Dashboard() {
   const etiquetaPeriodo = obtenerEtiquetaPeriodo();
   const esFiltrado = modoFiltro !== 'total';
 
+  const ingresoBruto = Number(resumen?.ingresosVentas) || 0;
+  const costoProductos = Number(resumen?.inversionVendidos) || 0;
+  const costoInsumos = Number(resumen?.costoInsumos) || 0;
+  const gananciaNeta = Number(resumen?.ganancias) || 0;
+  const margenPorcentaje = ingresoBruto > 0 ? ((gananciaNeta / ingresoBruto) * 100).toFixed(1) : '0.0';
+
   return (
     <div className="page-container">
       <div className="page-header" style={{ flexWrap: 'wrap', gap: '10px' }}>
         <h2>📈 Resumen General del Negocio</h2>
-        <button className="btn-action" onClick={cargarResumen}>Actualizar Datos</button>
+        <button className="btn-action" onClick={cargarResumen}>
+          🔄 Actualizar Datos
+        </button>
       </div>
 
       {/* Selector de período: Total, Por Mes o Rango de Fechas */}
@@ -164,7 +177,9 @@ export default function Dashboard() {
                 style={styles.input}
               >
                 {MESES.map((m) => (
-                  <option key={m.value} value={m.value}>{m.label}</option>
+                  <option key={m.value} value={m.value}>
+                    {m.label}
+                  </option>
                 ))}
               </select>
             </div>
@@ -176,7 +191,9 @@ export default function Dashboard() {
                 style={styles.input}
               >
                 {aniosDisponibles.map((y) => (
-                  <option key={y} value={y}>{y}</option>
+                  <option key={y} value={y}>
+                    {y}
+                  </option>
                 ))}
               </select>
             </div>
@@ -213,78 +230,114 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {error && <p className="error-msg" style={{ marginTop: '15px' }}>{error}</p>}
+      {error && (
+        <p className="error-msg" style={{ marginTop: '15px' }}>
+          {error}
+        </p>
+      )}
 
       {loading && !resumen ? (
         <p style={{ marginTop: '20px' }}>Cargando resumen del negocio...</p>
       ) : !resumen ? (
         <p style={{ marginTop: '20px' }}>No hay datos disponibles.</p>
       ) : (
-        <div style={{ ...styles.grid, opacity: loading ? 0.6 : 1, transition: 'opacity 0.2s' }}>
-          {/* Productos Vendidos */}
-          <div style={{ ...styles.card, borderLeft: '5px solid #a29bfe' }}>
-            <h3 style={styles.cardTitle}>Productos Vendidos</h3>
-            <p style={styles.cardValue}>{resumen.productosVendidos || 0} unid.</p>
-            <span style={styles.cardSubtitle}>{esFiltrado ? etiquetaPeriodo : 'Histórico'}</span>
-          </div>
+        <div style={{ opacity: loading ? 0.6 : 1, transition: 'opacity 0.2s', display: 'flex', flexDirection: 'column', gap: '24px' }}>
+          {/* SECCIÓN 1: BALANCE DE VENTAS (BRUTO VS NETO) */}
+          <section>
+            <h3 style={styles.sectionTitle}>💰 Balance de Ventas ({etiquetaPeriodo})</h3>
 
-          {/* Stock Actual */}
-          <div style={{ ...styles.card, borderLeft: '5px solid #ff9eb5' }}>
-            <h3 style={styles.cardTitle}>Stock Actual</h3>
-            <p style={styles.cardValue}>{resumen.stockActual || 0} unid.</p>
-            <span style={styles.cardSubtitle}>En inventario actual</span>
-          </div>
+            {/* Tarjetas principales: Ingreso Bruto y Ganancia Neta */}
+            <div style={styles.heroGrid}>
+              <div style={{ ...styles.heroCard, borderTop: '5px solid #00b894', background: 'linear-gradient(180deg, #f3fffb 0%, #ffffff 100%)' }}>
+                <span style={{ ...styles.heroBadge, backgroundColor: '#dff9f0', color: '#00876c' }}>
+                  💵 INGRESO BRUTO
+                </span>
+                <p style={{ ...styles.heroValue, color: '#00876c' }}>{formatearMoneda(ingresoBruto)}</p>
+                <span style={styles.heroSubtitle}>
+                  Total cobrado a clientes en ventas {esFiltrado ? `(${etiquetaPeriodo})` : 'totales'}
+                </span>
+              </div>
 
-          {/* Inversión en Stock */}
-          <div style={{ ...styles.card, borderLeft: '5px solid #ffeaa7' }}>
-            <h3 style={styles.cardTitle}>Inversión en Stock</h3>
-            <p style={styles.cardValue}>{formatearMoneda(resumen.inversionStock)}</p>
-            <span style={styles.cardSubtitle}>Capital inmovilizado actual</span>
-          </div>
-
-          {/* Ingresos por Ventas */}
-          <div style={{ ...styles.card, borderLeft: '5px solid #55efc4' }}>
-            <h3 style={styles.cardTitle}>Ingresos por Ventas</h3>
-            <p style={styles.cardValue}>{formatearMoneda(resumen.ingresosVentas)}</p>
-            <span style={styles.cardSubtitle}>{esFiltrado ? `Ventas (${etiquetaPeriodo})` : 'Ventas totales'}</span>
-          </div>
-
-          {/* Inversión Total o Costo de lo Vendido según el modo */}
-          {esFiltrado ? (
-            <div style={{ ...styles.card, borderLeft: '5px solid #00cec9', gridColumn: '1 / -1' }}>
-              <h3 style={styles.cardTitle}>Costo de Productos Vendidos</h3>
-              <p style={styles.cardValue}>{formatearMoneda(resumen.inversionVendidos)}</p>
-              <span style={styles.cardSubtitle}>Costo de la mercancía vendida en {etiquetaPeriodo}</span>
+              <div style={{ ...styles.heroCard, borderTop: '5px solid #ff4757', background: 'linear-gradient(180deg, #fff0f5 0%, #ffffff 100%)' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', justifyContent: 'center' }}>
+                  <span style={{ ...styles.heroBadge, backgroundColor: '#ffe0e6', color: '#d63074' }}>
+                    ✨ GANANCIA NETA (UTILIDAD)
+                  </span>
+                  <span style={{ ...styles.heroBadge, backgroundColor: '#fff', border: '1px solid #ffb6c1', color: '#d63074' }}>
+                    Margen: {margenPorcentaje}%
+                  </span>
+                </div>
+                <p style={{ ...styles.heroValue, color: '#e84393' }}>{formatearMoneda(gananciaNeta)}</p>
+                <span style={styles.heroSubtitle}>
+                  Tu dinero libre real (descontando costo de productos e insumos)
+                </span>
+              </div>
             </div>
-          ) : (
-            <div style={{ ...styles.card, borderLeft: '5px solid #00cec9', gridColumn: '1 / -1' }}>
-              <h3 style={styles.cardTitle}>Inversión Total (Stock + Vendidos)</h3>
-              <p style={styles.cardValue}>{formatearMoneda(resumen.inversionTotal)}</p>
-              <span style={styles.cardSubtitle}>Dinero total invertido en el negocio</span>
+
+            {/* Desglose visual de la fórmula: Bruto - Costo Productos - Insumos = Neto */}
+            <div style={styles.formulaBox}>
+              <div style={styles.formulaTitle}>¿Cómo se calcula tu Ganancia Neta?</div>
+              <div style={styles.formulaRow}>
+                <div style={styles.formulaStep}>
+                  <span style={styles.formulaLabel}>Ingreso Bruto</span>
+                  <strong style={{ ...styles.formulaAmount, color: '#00876c' }}>{formatearMoneda(ingresoBruto)}</strong>
+                </div>
+                <span style={styles.formulaOp}>−</span>
+                <div style={styles.formulaStep}>
+                  <span style={styles.formulaLabel}>Costo productos vendidos</span>
+                  <strong style={{ ...styles.formulaAmount, color: '#e17055' }}>{formatearMoneda(costoProductos)}</strong>
+                </div>
+                <span style={styles.formulaOp}>−</span>
+                <div style={styles.formulaStep}>
+                  <span style={styles.formulaLabel}>Insumos (empaques)</span>
+                  <strong style={{ ...styles.formulaAmount, color: '#d63074' }}>{formatearMoneda(costoInsumos)}</strong>
+                </div>
+                <span style={styles.formulaOp}>=</span>
+                <div style={{ ...styles.formulaStep, backgroundColor: '#fff0f5', borderColor: '#ffb6c1' }}>
+                  <span style={{ ...styles.formulaLabel, color: '#d63074' }}>Ganancia Neta</span>
+                  <strong style={{ ...styles.formulaAmount, color: '#e84393' }}>{formatearMoneda(gananciaNeta)}</strong>
+                </div>
+              </div>
             </div>
-          )}
+          </section>
 
-          {/* Costo de Insumos (Empaque interno) */}
-          <div style={{ ...styles.card, borderLeft: '5px solid #fdcb6e' }}>
-            <h3 style={styles.cardTitle}>Costo de Insumos</h3>
-            <p style={styles.cardValue}>{formatearMoneda(resumen.costoInsumos)}</p>
-            <span style={styles.cardSubtitle}>
-              {esFiltrado ? `Empaques/detalles (${etiquetaPeriodo})` : 'Empaques y detalles internos'}
-            </span>
-          </div>
+          {/* SECCIÓN 2: INVENTARIO Y MOVIMIENTO */}
+          <section>
+            <h3 style={styles.sectionTitle}>📦 Estado del Inventario</h3>
+            <div style={styles.inventoryGrid}>
+              <div style={{ ...styles.card, borderLeft: '5px solid #a29bfe' }}>
+                <span style={styles.cardIcon}>🛍️</span>
+                <h4 style={styles.cardTitle}>Productos Vendidos</h4>
+                <p style={styles.cardValue}>{resumen.productosVendidos || 0} unid.</p>
+                <span style={styles.cardSubtitle}>
+                  Unidades vendidas ({esFiltrado ? etiquetaPeriodo : 'Histórico'})
+                </span>
+              </div>
 
-          {/* Ganancias */}
-          <div style={{ ...styles.card, borderLeft: '5px solid #ff7675', gridColumn: '1 / -1', backgroundColor: '#fff0f5' }}>
-            <h3 style={styles.cardTitle}>
-              {esFiltrado ? `Utilidad del Período (${etiquetaPeriodo})` : 'Ganancias Totales (Utilidad)'}
-            </h3>
-            <p style={{ ...styles.cardValue, color: '#ff4757', fontSize: '2.5rem' }}>{formatearMoneda(resumen.ganancias)}</p>
-            <span style={styles.cardSubtitle}>
-              {esFiltrado
-                ? 'Ingresos menos costo de productos e insumos en el período'
-                : 'Dinero libre descontando productos e insumos'}
-            </span>
-          </div>
+              <div style={{ ...styles.card, borderLeft: '5px solid #ff9eb5' }}>
+                <span style={styles.cardIcon}>📦</span>
+                <h4 style={styles.cardTitle}>Productos en Stock</h4>
+                <p style={styles.cardValue}>{resumen.stockActual || 0} unid.</p>
+                <span style={styles.cardSubtitle}>Unidades disponibles hoy para vender</span>
+              </div>
+
+              <div style={{ ...styles.card, borderLeft: '5px solid #fdcb6e' }}>
+                <span style={styles.cardIcon}>🏷️</span>
+                <h4 style={styles.cardTitle}>Dinero en Mercancía Actual</h4>
+                <p style={styles.cardValue}>{formatearMoneda(resumen.inversionStock)}</p>
+                <span style={styles.cardSubtitle}>Costo de los productos que aún tienes en stock</span>
+              </div>
+            </div>
+
+            {!esFiltrado && (
+              <div style={styles.totalInvestmentNote}>
+                <span>
+                  ℹ️ <strong>Inversión histórica total en mercancía</strong> (lo que ya vendiste + lo que tienes hoy en stock):{' '}
+                  <strong>{formatearMoneda(resumen.inversionTotal)}</strong>
+                </span>
+              </div>
+            )}
+          </section>
         </div>
       )}
     </div>
@@ -297,7 +350,7 @@ const styles = {
     border: '1px solid #ffd6e0',
     borderRadius: '10px',
     padding: '15px',
-    marginBottom: '20px',
+    marginBottom: '22px',
     display: 'flex',
     flexDirection: 'column',
     gap: '12px',
@@ -348,6 +401,7 @@ const styles = {
     borderRadius: '6px',
     border: '1px solid #ddd',
     backgroundColor: '#fff',
+    color: '#2d3436',
     fontSize: '0.95rem',
     outline: 'none',
   },
@@ -362,41 +416,144 @@ const styles = {
     padding: '5px 12px',
     borderRadius: '15px',
   },
-  grid: {
+  sectionTitle: {
+    fontSize: '1.08rem',
+    color: '#4a4a4a',
+    marginBottom: '12px',
+    textAlign: 'left',
+    fontWeight: '700',
+  },
+  heroGrid: {
+    display: 'grid',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+    gap: '18px',
+    marginBottom: '16px',
+  },
+  heroCard: {
+    padding: '24px 20px',
+    borderRadius: '12px',
+    boxShadow: '0 4px 16px rgba(0, 0, 0, 0.06)',
+    border: '1px solid #f2e6ea',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    textAlign: 'center',
+    gap: '8px',
+  },
+  heroBadge: {
+    fontSize: '0.78rem',
+    fontWeight: '700',
+    letterSpacing: '0.5px',
+    padding: '4px 10px',
+    borderRadius: '14px',
+  },
+  heroValue: {
+    fontSize: '2.2rem',
+    fontWeight: '800',
+    margin: '4px 0',
+    lineHeight: 1.1,
+  },
+  heroSubtitle: {
+    fontSize: '0.86rem',
+    color: '#636e72',
+  },
+  formulaBox: {
+    backgroundColor: '#fafafa',
+    border: '1px solid #eee',
+    borderRadius: '12px',
+    padding: '16px',
+  },
+  formulaTitle: {
+    fontSize: '0.85rem',
+    fontWeight: '700',
+    color: '#636e72',
+    textTransform: 'uppercase',
+    letterSpacing: '0.4px',
+    marginBottom: '12px',
+    textAlign: 'left',
+  },
+  formulaRow: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: '10px',
+  },
+  formulaStep: {
+    flex: '1 1 140px',
+    backgroundColor: '#ffffff',
+    border: '1px solid #ececec',
+    borderRadius: '10px',
+    padding: '12px 14px',
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    textAlign: 'center',
+    gap: '4px',
+  },
+  formulaLabel: {
+    fontSize: '0.8rem',
+    color: '#636e72',
+    fontWeight: '600',
+  },
+  formulaAmount: {
+    fontSize: '1.15rem',
+    fontWeight: '700',
+  },
+  formulaOp: {
+    fontSize: '1.4rem',
+    fontWeight: '800',
+    color: '#b2bec3',
+    padding: '0 2px',
+  },
+  inventoryGrid: {
     display: 'grid',
     gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
-    gap: '20px',
-    marginTop: '20px'
+    gap: '16px',
   },
   card: {
     background: '#ffffff',
     padding: '20px',
     borderRadius: '10px',
-    boxShadow: '0 4px 15px rgba(0,0,0,0.05)',
+    boxShadow: '0 4px 14px rgba(0,0,0,0.05)',
+    border: '1px solid #f3f3f3',
     display: 'flex',
     flexDirection: 'column',
     justifyContent: 'center',
     alignItems: 'center',
     textAlign: 'center',
-    transition: 'transform 0.2s',
+    gap: '4px',
+  },
+  cardIcon: {
+    fontSize: '1.4rem',
+    marginBottom: '2px',
   },
   cardTitle: {
-    fontSize: '1rem',
+    fontSize: '0.9rem',
     color: '#636e72',
-    marginBottom: '10px',
-    fontWeight: '600',
+    margin: 0,
+    fontWeight: '700',
     textTransform: 'uppercase',
-    letterSpacing: '0.5px'
+    letterSpacing: '0.4px',
   },
   cardValue: {
-    fontSize: '2rem',
-    fontWeight: 'bold',
+    fontSize: '1.75rem',
+    fontWeight: '800',
     color: '#2d3436',
-    margin: '5px 0'
+    margin: '4px 0',
   },
   cardSubtitle: {
-    fontSize: '0.85rem',
-    color: '#b2bec3',
-    marginTop: '5px'
-  }
+    fontSize: '0.82rem',
+    color: '#8395a7',
+  },
+  totalInvestmentNote: {
+    marginTop: '14px',
+    padding: '12px 16px',
+    backgroundColor: '#f8f9fa',
+    border: '1px solid #e9ecef',
+    borderRadius: '8px',
+    fontSize: '0.88rem',
+    color: '#495057',
+    textAlign: 'left',
+  },
 };
