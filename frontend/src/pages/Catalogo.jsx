@@ -1,9 +1,12 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { apiFetch } from '../services/api';
+import logoUrl from '../assets/luna-rosa-.jpeg';
 
 export default function Catalogo() {
   const [productos, setProductos] = useState([]);
-  const [filter, setFilter] = useState('ALL'); // ALL, IN_STOCK
+  const [filter, setFilter] = useState('IN_STOCK'); // ALL | IN_STOCK
+  const [categoriaFiltro, setCategoriaFiltro] = useState('');
+  const [soloConFoto, setSoloConFoto] = useState(false);
 
   useEffect(() => {
     cargarProductos();
@@ -12,71 +15,161 @@ export default function Catalogo() {
   const cargarProductos = async () => {
     try {
       const data = await apiFetch('/productos');
-      setProductos(data);
+      setProductos(data || []);
     } catch (error) {
       console.error('No se pudieron cargar los productos', error);
     }
   };
 
+  const categoriasDisponibles = useMemo(() => {
+    const set = new Set(productos.map((p) => p.categoriaNombre).filter(Boolean));
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [productos]);
+
+  const productosFiltrados = useMemo(() => {
+    return productos
+      .filter((p) => {
+        if (filter === 'IN_STOCK' && (p.stock || 0) <= 0) return false;
+        if (categoriaFiltro && p.categoriaNombre !== categoriaFiltro) return false;
+        if (soloConFoto && !p.imagenUrl) return false;
+        return true;
+      })
+      .sort((a, b) => {
+        // Primero productos con foto para que el catálogo luzca increíble
+        const aImg = a.imagenUrl ? 0 : 1;
+        const bImg = b.imagenUrl ? 0 : 1;
+        if (aImg !== bImg) return aImg - bImg;
+        return a.nombre.localeCompare(b.nombre);
+      });
+  }, [productos, filter, categoriaFiltro, soloConFoto]);
+
   const handlePrint = () => {
     window.print();
   };
 
-  const productosFiltrados = productos.filter(p => {
-    if (filter === 'IN_STOCK') return p.stock > 0;
-    return true;
-  });
+  const formatearPrecio = (valor) =>
+    new Intl.NumberFormat('es-CO', {
+      style: 'currency',
+      currency: 'COP',
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+    }).format(Number(valor) || 0);
 
   return (
-    <div className="catalogo-container" style={{ padding: '20px' }}>
-      <div className="catalogo-header no-print" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '15px' }}>
-        <h2>📕 Catálogo de Productos</h2>
-        <div style={{ display: 'flex', gap: '15px', flexWrap: 'wrap' }}>
-          <select value={filter} onChange={(e) => setFilter(e.target.value)} style={{ padding: '8px', borderRadius: '5px' }}>
+    <div className="catalogo-container">
+      {/* Barra de controles (solo visible en pantalla) */}
+      <div className="catalogo-toolbar no-print">
+        <div className="catalogo-toolbar-left">
+          <h2 className="catalogo-toolbar-title">✨ Catálogo Boutique</h2>
+          <span className="catalogo-count-badge">
+            {productosFiltrados.length} {productosFiltrados.length === 1 ? 'producto' : 'productos'}
+          </span>
+        </div>
+
+        <div className="catalogo-toolbar-controls">
+          <select
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            className="catalogo-select"
+            aria-label="Filtrar disponibilidad"
+          >
+            <option value="IN_STOCK">Solo disponibles (Con stock)</option>
             <option value="ALL">Todos los productos</option>
-            <option value="IN_STOCK">Solo con Stock</option>
           </select>
-          <button className="btn-primary" onClick={handlePrint} style={{backgroundColor: '#6c5ce7'}}>🖨️ Exportar a PDF</button>
+
+          <select
+            value={categoriaFiltro}
+            onChange={(e) => setCategoriaFiltro(e.target.value)}
+            className="catalogo-select"
+            aria-label="Filtrar por categoría"
+          >
+            <option value="">Todas las categorías</option>
+            {categoriasDisponibles.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
+          </select>
+
+          <label className="catalogo-checkbox-label">
+            <input
+              type="checkbox"
+              checked={soloConFoto}
+              onChange={(e) => setSoloConFoto(e.target.checked)}
+            />
+            Solo con foto
+          </label>
+
+          <button type="button" className="catalogo-export-btn" onClick={handlePrint}>
+            🖨️ Exportar Catálogo PDF
+          </button>
         </div>
       </div>
 
-      {/* Encabezado exclusivo para el PDF */}
-      <div className="print-only-header">
-        <h1>Luna Rosa</h1>
-        <p>Catálogo Exclusivo de Maquillaje</p>
-      </div>
+      {/* Portada / Encabezado Boutique (visible en web y en PDF) */}
+      <header className="catalogo-hero">
+        <div className="catalogo-hero-logo-wrap">
+          <img src={logoUrl} alt="Luna Rosa By DT" className="catalogo-hero-logo" />
+        </div>
+        <span className="catalogo-hero-kicker">✦ BY DT · BEAUTY &amp; ACCESSORIES ✦</span>
+        <h1 className="catalogo-hero-title">Luna Rosa</h1>
+        <p className="catalogo-hero-subtitle">
+          {categoriaFiltro
+            ? `Colección Exclusiva · ${categoriaFiltro}`
+            : 'Catálogo Exclusivo de Maquillaje, Cuidado & Accesorios'}
+        </p>
+        <div className="catalogo-hero-divider">
+          <span className="catalogo-hero-line" />
+          <span className="catalogo-hero-star">✦</span>
+          <span className="catalogo-hero-line" />
+        </div>
+      </header>
 
-      <div className="catalogo-grid" style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fill, minmax(250px, 1fr))',
-        gap: '20px'
-      }}>
-        {productosFiltrados.map(prod => (
-          <div key={prod.id} className="catalogo-card" style={{
-            border: '1px solid #eee',
-            borderRadius: '10px',
-            padding: '15px',
-            backgroundColor: '#fff',
-            boxShadow: '0 2px 5px rgba(0,0,0,0.05)',
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            textAlign: 'center'
-          }}>
-            {prod.imagenUrl ? (
-              <img src={prod.imagenUrl} alt={prod.nombre} className="catalogo-img" />
-            ) : (
-              <div style={{ width: '100%', height: '250px', backgroundColor: '#f5f6fa', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '10px', color: '#a4b0be' }}>
-                📷 Sin imagen
+      {/* Grilla de Productos */}
+      <div className="catalogo-grid">
+        {productosFiltrados.map((prod) => (
+          <article key={prod.id} className="catalogo-card">
+            <div className="catalogo-media">
+              {prod.categoriaNombre && (
+                <span className="catalogo-cat-pill">{prod.categoriaNombre}</span>
+              )}
+              {prod.imagenUrl ? (
+                <img src={prod.imagenUrl} alt={prod.nombre} className="catalogo-img" />
+              ) : (
+                <div className="catalogo-placeholder">
+                  <img src={logoUrl} alt="" className="catalogo-placeholder-logo" />
+                  <span>✨ Foto próximamente</span>
+                </div>
+              )}
+            </div>
+
+            <div className="catalogo-body">
+              {prod.marcaNombre && (
+                <span className="catalogo-brand">{prod.marcaNombre}</span>
+              )}
+              <h3 className="catalogo-name">{prod.nombre}</h3>
+              {prod.descripcion && (
+                <p className="catalogo-desc">{prod.descripcion}</p>
+              )}
+              <div className="catalogo-price-wrap">
+                <span className="catalogo-price">{formatearPrecio(prod.precioVenta)}</span>
               </div>
-            )}
-            <h4 style={{ margin: '10px 0 5px 0', color: '#2d3436' }}>{prod.nombre}</h4>
-            {prod.marcaNombre && <span style={{ fontSize: '0.85em', color: '#636e72', marginBottom: '5px' }}>{prod.marcaNombre}</span>}
-            <p style={{ fontSize: '1.2em', fontWeight: 'bold', color: '#e84393', margin: '10px 0' }}>${Number(prod.precioVenta || 0).toLocaleString()}</p>
-            {prod.descripcion && <p style={{ fontSize: '0.9em', color: '#7f8fa6', marginTop: 'auto' }}>{prod.descripcion}</p>}
-          </div>
+            </div>
+          </article>
         ))}
       </div>
+
+      {productosFiltrados.length === 0 && (
+        <div className="catalogo-empty">
+          No hay productos que coincidan con estos filtros.
+        </div>
+      )}
+
+      {/* Pie de catálogo */}
+      <footer className="catalogo-footer">
+        <span>✦ Luna Rosa By DT ✦</span>
+        <p>Gracias por elegirnos para resaltar tu belleza 💖</p>
+      </footer>
     </div>
   );
 }
