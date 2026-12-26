@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { apiFetch } from '../services/api';
 import { generarComprobantePDF } from '../utils/generarPDF';
+import Pagination from '../components/Pagination';
 
 export default function Reportes() {
   const [ventas, setVentas] = useState([]);
@@ -8,6 +9,8 @@ export default function Reportes() {
   const [fechaFin, setFechaFin] = useState('');
   const [busquedaId, setBusquedaId] = useState('');
   const [mostrarAnuladas, setMostrarAnuladas] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 10;
 
   const parsearFechaVenta = (fecha) => {
     if (!fecha) return new Date();
@@ -47,6 +50,16 @@ export default function Reportes() {
     
     return true;
   });
+
+  const totalPaginas = Math.max(1, Math.ceil(ventasFiltradas.length / itemsPerPage));
+  const paginaSegura = Math.min(currentPage, totalPaginas);
+  const indexOfLastItem = paginaSegura * itemsPerPage;
+  const indexOfFirstItem = indexOfLastItem - itemsPerPage;
+  const ventasPaginadas = ventasFiltradas.slice(indexOfFirstItem, indexOfLastItem);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [fechaInicio, fechaFin, busquedaId, mostrarAnuladas]);
 
   useEffect(() => {
     cargarVentas();
@@ -140,7 +153,7 @@ export default function Reportes() {
             </tr>
           </thead>
           <tbody>
-            {ventasFiltradas.map((venta) => (
+            {ventasPaginadas.map((venta) => (
               <tr key={venta.id} style={{ opacity: venta.activa ? 1 : 0.6 }}>
                 <td>#{venta.id} {!venta.activa && <span style={{color: 'red', fontWeight: 'bold'}}>[ANULADA]</span>}</td>
                 <td style={{ textDecoration: !venta.activa ? 'line-through' : 'none' }}>{formatearFecha(venta.fecha)}</td>
@@ -193,6 +206,13 @@ export default function Reportes() {
           </tbody>
         </table>
       </div>
+
+      <Pagination
+        itemsPerPage={itemsPerPage}
+        totalItems={ventasFiltradas.length}
+        paginate={setCurrentPage}
+        currentPage={paginaSegura}
+      />
     </div>
   );
 }
