@@ -135,6 +135,7 @@ export default function PuntoVenta() {
         productoNombre: producto.nombre,
         cantidad: 1,
         precioUnitario: producto.precioVenta,
+        precioCosto: Number(producto.precioCosto) || 0,
         subtotal: producto.precioVenta
       }]);
     }
@@ -206,11 +207,17 @@ export default function PuntoVenta() {
   const costoTotalInsumos = insumosVenta.reduce((sum, item) => sum + (Number(item.subtotal) || 0), 0);
 
   const subtotalCarrito = carrito.reduce((sum, item) => sum + item.subtotal, 0);
+  const costoTotalProductos = carrito.reduce(
+    (sum, item) => sum + (Number(item.precioCosto) || 0) * item.cantidad,
+    0
+  );
   const totalUnidadesCarrito = carrito.reduce((sum, item) => sum + item.cantidad, 0);
 
   const calcularTotal = () => {
     return Math.max(0, subtotalCarrito - (Number(descuento) || 0));
   };
+
+  const gananciaEstimada = calcularTotal() - costoTotalProductos - costoTotalInsumos;
 
   const generarPDF = async () => {
     if (carrito.length === 0) {
@@ -232,7 +239,13 @@ export default function PuntoVenta() {
       clienteNombre: cliente.nombre,
       clienteTelefono: cliente.telefono,
       metodoPago: metodoPago,
-      detalles: carrito,
+      detalles: carrito.map(({ productoId, productoNombre, cantidad, precioUnitario, subtotal }) => ({
+        productoId,
+        productoNombre,
+        cantidad,
+        precioUnitario,
+        subtotal
+      })),
       insumos: insumosVenta
     };
 
@@ -343,9 +356,14 @@ export default function PuntoVenta() {
                     {prod.marcaNombre || 'Sin marca'} · {prod.categoriaNombre || 'Sin categoría'}
                   </p>
                   <div className="pos-card-bottom">
-                    <strong className="pos-card-price">
-                      ${Number(prod.precioVenta || 0).toLocaleString('es-CO')}
-                    </strong>
+                    <div>
+                      <strong className="pos-card-price" style={{ display: 'block' }}>
+                        ${Number(prod.precioVenta || 0).toLocaleString('es-CO')}
+                      </strong>
+                      <span style={{ fontSize: '0.75rem', color: '#8395a7' }}>
+                        Costo: ${Number(prod.precioCosto || 0).toLocaleString('es-CO')}
+                      </span>
+                    </div>
                     <span className={`pos-stock-badge ${sinStock ? 'empty' : 'ok'}`}>
                       {sinStock ? 'Agotado (0)' : `Stock: ${prod.stock}`}
                     </span>
@@ -424,8 +442,11 @@ export default function PuntoVenta() {
                 <div key={item.productoId} className="pos-cart-item">
                   <div className="pos-cart-item-info">
                     <strong>{item.productoNombre}</strong>
-                    <div style={{ fontSize: '0.85em', color: '#666' }}>
-                      ${Number(item.precioUnitario || 0).toLocaleString('es-CO')} c/u
+                    <div style={{ fontSize: '0.83em', color: '#666' }}>
+                      Venta: ${Number(item.precioUnitario || 0).toLocaleString('es-CO')} c/u{' '}
+                      <span style={{ color: '#8395a7' }}>
+                        · Costo: ${Number(item.precioCosto || 0).toLocaleString('es-CO')}
+                      </span>
                     </div>
                   </div>
                   <div className="pos-cart-item-controls">
@@ -620,6 +641,46 @@ export default function PuntoVenta() {
               <span>Total a Pagar:</span>
               <span style={{ color: '#e84393' }}>${calcularTotal().toLocaleString('es-CO')}</span>
             </div>
+
+            {carrito.length > 0 && (
+              <div
+                style={{
+                  marginTop: '12px',
+                  padding: '10px 12px',
+                  borderRadius: '8px',
+                  backgroundColor: gananciaEstimada < 0 ? '#fff0f0' : '#f3fffb',
+                  border: `1px solid ${gananciaEstimada < 0 ? '#ff7675' : '#b8f2e0'}`,
+                  fontSize: '0.84rem',
+                }}
+              >
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px', color: '#636e72' }}>
+                  <span>Costo productos (compra):</span>
+                  <strong>${costoTotalProductos.toLocaleString('es-CO')}</strong>
+                </div>
+                {costoTotalInsumos > 0 && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '4px', color: '#636e72' }}>
+                    <span>Costo insumos:</span>
+                    <strong>${costoTotalInsumos.toLocaleString('es-CO')}</strong>
+                  </div>
+                )}
+                <div
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    paddingTop: '5px',
+                    borderTop: '1px dashed #dfe6e9',
+                    fontWeight: 'bold',
+                    color: gananciaEstimada < 0 ? '#d63031' : '#00876c',
+                  }}
+                >
+                  <span>Ganancia estimada:</span>
+                  <span>${gananciaEstimada.toLocaleString('es-CO')}</span>
+                </div>
+                <div style={{ fontSize: '0.74rem', color: '#8395a7', marginTop: '4px', textAlign: 'right' }}>
+                  Solo visible aquí (no sale en PDF)
+                </div>
+              </div>
+            )}
           </div>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
